@@ -1,6 +1,7 @@
 from backend.model.dao.postgresql.posgresConnector import PostgreSQLConnector
 from backend.model.dao.postgresql.collection.postgresArtistasMensualesDAO import PostgresArtistasMensualesDAO
 from backend.model.dao.postgresql.collection.postgresBusquedasArtistasDAO import BusquedasArtistasDAO
+from backend.model.dao.postgresql.collection.postgresContenidoDAO import PostgresContenidoDAO
 
 class PostgreSQLDAOFactory:
 
@@ -11,8 +12,11 @@ class PostgreSQLDAOFactory:
         
     def get_artistas_mensuales_dao(self):
         return PostgresArtistasMensualesDAO(self.db)
-
+    
     def get_busquedas_artistas_dao(self):
         return BusquedasArtistasDAO(self.db)
+    
+    def get_contenido_dao(self):
+        return PostgresContenidoDAO(self.db)
 
 

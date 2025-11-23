@@ -188,6 +188,7 @@ async def ranking_oyentes(request: Request):
             detail=f"Error interno al obtener ranking: {str(e)}"
         )
 
+
 @router.put("/artistas/busqueda")
 async def registrar_busqueda_artista(request: Request):
     """
@@ -344,3 +345,264 @@ async def get_top_artistas(request: Request, limit: int = 10):
             status_code=500,
             detail=f"Error interno al obtener el top de artistas."
         )
+
+@router.get("/contenido")
+async def get_todos_los_contenidos(request: Request):
+    """
+    Obtiene todos los contenidos con sus estadísticas.
+
+    Posibles errores:
+    - 404: No se encontraron contenidos
+    - 500: Error interno del servidor o de la base de datos
+    """
+    try:
+        # Llamada al modelo
+        contenidos = model.get_todos_los_contenidos()
+
+        # Si el modelo devuelve None o una lista vacía
+        if contenidos is None:
+            print("⚠️ El modelo devolvió None en get_todos_los_contenidos()")
+            raise HTTPException(
+                status_code=500,
+                detail="El servicio no devolvió datos válidos."
+            )
+
+        if isinstance(contenidos, list) and len(contenidos) == 0:
+            print("ℹ️ No hay contenidos registrados en la base de datos.")
+            raise HTTPException(
+                status_code=404,
+                detail="No se encontraron contenidos."
+            )
+
+        # Todo OK
+        return {
+            "status": "success",
+            "count": len(contenidos) if isinstance(contenidos, list) else None,
+            "data": contenidos
+        }
+
+    except HTTPException as http_error:
+        # Errores lanzados manualmente
+        print(f"⚠️ Error controlado: {http_error.detail}")
+        raise http_error
+
+    except ConnectionError as ce:
+        # Error típico de DB o API externa
+        print(f"❌ Error de conexión con la base de datos: {ce}")
+        raise HTTPException(
+            status_code=500,
+            detail="Error de conexión con la base de datos."
+        )
+
+    except Exception as e:
+        # Error inesperado
+        print(f"❌ Error interno no controlado en get_todos_los_contenidos: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail="Error interno al obtener los contenidos."
+        )
+
+@router.put("/contenido")
+async def sincronizar_contenido(request: Request):
+    """
+    Sincroniza un contenido específico trayendo datos frescos de las APIs externas.
+    Body: { "idContenido": 123 }
+    """
+    try:
+        body = await request.json()
+        id_contenido = body.get("idContenido")
+
+        if not id_contenido or not isinstance(id_contenido, int):
+            raise HTTPException(status_code=400, detail="JSON inválido: Falta 'idContenido' (int).")
+
+        # Llamada al modelo
+        resultado = model.sincronizar_desde_api_externa(id_contenido)
+
+        return {
+            "status": "success",
+            "message": "Sincronización completada",
+            "data": resultado
+        }
+    
+    except Exception as e:
+        print(f"❌ Error interno: {e}")
+        raise HTTPException(status_code=500, detail="Error interno del servidor.")
+    
+@router.get("/contenido/{id_contenido}")
+async def get_estadisticas_contenido(id_contenido: int, request: Request):
+    """ Obtiene las estadísticas (ventas, comentarios, etc.) """
+    try:
+        if id_contenido <= 0:
+            raise HTTPException(status_code=400, detail="El ID debe ser positivo.")
+
+        data = model.get_contenido_detalle(id_contenido)
+
+        if not data:
+            raise HTTPException(status_code=404, detail=f"No existen estadísticas para ID {id_contenido}.")
+
+        return data
+
+    except HTTPException as he:
+        raise he
+    except Exception as e:
+        print(f"❌ Error GET contenido: {e}")
+        raise HTTPException(status_code=500, detail=f"Error interno: {str(e)}")
+
+
+@router.delete("/contenido/{id_contenido}")
+async def delete_estadisticas_contenido(id_contenido: int, request: Request):
+    """ Elimina el registro de estadísticas """
+    try:
+        if id_contenido <= 0:
+            raise HTTPException(status_code=400, detail="El ID debe ser positivo.")
+
+        resultado = model.delete_contenido(id_contenido)
+
+        if not resultado:
+            raise HTTPException(status_code=404, detail=f"No encontrado ID {id_contenido}.")
+
+        return resultado
+
+    except HTTPException as he:
+        raise he
+    except Exception as e:
+        print(f"❌ Error DELETE contenido: {e}")
+        raise HTTPException(status_code=500, detail=f"Error interno: {str(e)}")
+    
+# ==========================================
+# 1. TOP VALORACIÓN
+# ==========================================
+@router.get("/contenidos/valoracion/top")
+async def get_top_valoracion(request: Request, limit: int = 10):
+    """
+    Devuelve el top de contenidos mejor valorados.
+    """
+    try:
+        # Validación de 'limit'
+        if limit <= 0:
+            raise HTTPException(
+                status_code=400, 
+                detail="'limit' debe ser un entero positivo."
+            )
+        
+        if limit > 100:
+            raise HTTPException(
+                status_code=400, 
+                detail="'limit' no puede ser mayor que 100."
+            )
+
+        # Llamada al modelo
+        top = model.get_top_contenidos_valoracion(limit=limit)
+
+        # 404 - Si la lista está vacía
+        if not top or len(top) == 0:
+            raise HTTPException(
+                status_code=404, 
+                detail="No hay datos de valoración para este periodo."
+            )
+
+        return top
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"❌ Error interno en get_top_valoracion: {e}")
+        raise HTTPException(
+            status_code=500, 
+            detail="Error interno al obtener el top de valoraciones."
+        )
+
+
+# ==========================================
+# 2. TOP COMENTARIOS
+# ==========================================
+@router.get("/contenidos/comentarios/top")
+async def get_top_comentarios(request: Request, limit: int = 10):
+    """
+    Devuelve el top de contenidos con más comentarios.
+    """
+    try:
+        if limit <= 0:
+            raise HTTPException(status_code=400, detail="'limit' debe ser positivo.")
+        if limit > 100:
+            raise HTTPException(status_code=400, detail="'limit' no puede ser mayor que 100.")
+
+        top = model.get_top_contenidos_comentarios(limit=limit)
+
+        if not top or len(top) == 0:
+            raise HTTPException(
+                status_code=404, 
+                detail="No hay datos de comentarios para este periodo."
+            )
+
+        return top
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"❌ Error interno en get_top_comentarios: {e}")
+        raise HTTPException(
+            status_code=500, 
+            detail="Error interno al obtener el top de comentarios."
+        )
+
+
+# ==========================================
+# 3. TOP VENTAS
+# ==========================================
+@router.get("/contenidos/ventas/top")
+async def get_top_ventas(request: Request, limit: int = 10):
+    """
+    Devuelve el top de contenidos más vendidos.
+    """
+    try:
+        if limit <= 0:
+            raise HTTPException(status_code=400, detail="'limit' debe ser positivo.")
+        if limit > 100:
+            raise HTTPException(status_code=400, detail="'limit' no puede ser mayor que 100.")
+
+        top = model.get_top_contenidos_ventas(limit=limit)
+
+        if not top or len(top) == 0:
+            raise HTTPException(
+                status_code=404, 
+                detail="No hay datos de ventas para este periodo."
+            )
+
+        return top
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"❌ Error interno en get_top_ventas: {e}")
+        raise HTTPException(
+            status_code=500, 
+            detail="Error interno al obtener el top de ventas."
+        )
+        
+@router.get("/contenidos/genero/top")
+async def get_top_generos(request: Request, limit: int = 5):
+    """
+    Devuelve los géneros musicales con más ventas acumuladas.
+    Ejemplo: Rock (1500 ventas), Pop (1200 ventas).
+    """
+    try:
+        model = request.app.state.model
+        
+        if limit <= 0 or limit > 100:
+            limit = 5  # Valor por defecto seguro
+            
+        ranking = model.get_top_generos(limit=limit)
+
+        if not ranking:
+            # Opción A: Devolver 404
+            # raise HTTPException(status_code=404, detail="No hay datos de géneros.")
+            # Opción B: Devolver lista vacía (a veces es mejor para frontend)
+            return []
+
+        return ranking
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error interno: {str(e)}")
