@@ -187,3 +187,160 @@ async def ranking_oyentes(request: Request):
             status_code=500,
             detail=f"Error interno al obtener ranking: {str(e)}"
         )
+
+@router.put("/artistas/busqueda")
+async def registrar_busqueda_artista(request: Request):
+    """
+    Registra una búsqueda de un artista cada vez que un usuario busque o haga clic en el perfil de un artista.
+    Manejo de errores:
+    - 400: Falta idArtista o es inválido
+    - 422: Cuerpo no es JSON válido
+    - 500: Error interno
+    """
+    try:
+        # Intentamos leer el JSON del body
+        try:
+            body = await request.json()
+        except Exception:
+            raise HTTPException(
+                status_code=422,
+                detail="El cuerpo de la solicitud no es un JSON válido."
+            )
+
+        id_artista = body.get("idArtista")
+        id_usuario = body.get("idUsuario")  # opcional
+
+        # Validación de idArtista (obligatorio)
+        if id_artista is None:
+            raise HTTPException(
+                status_code=400,
+                detail="Falta el campo obligatorio 'idArtista'."
+            )
+
+        if not isinstance(id_artista, int) or id_artista <= 0:
+            raise HTTPException(
+                status_code=400,
+                detail="'idArtista' debe ser un entero positivo."
+            )
+
+        # Validación opcional de idUsuario (si viene)
+        if id_usuario is not None:
+            if not isinstance(id_usuario, int) or id_usuario <= 0:
+                raise HTTPException(
+                    status_code=400,
+                    detail="'idUsuario', si se proporciona, debe ser un entero positivo."
+                )
+
+        # Registrar/actualizar la búsqueda
+        model.registrar_o_actualizar_busqueda_artista(id_artista, id_usuario)
+
+        return {"msg": "Búsqueda registrada correctamente."}
+
+    except HTTPException:
+        # Re-lanzamos las que ya están controladas
+        raise
+
+    except Exception as e:
+        print(f"❌ Error interno en registrar_busqueda_artista: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Error interno al registrar la búsqueda."
+        )
+    
+# ==========================================
+# DELETE BÚSQUEDAS POR ARTISTA
+# ==========================================
+@router.delete("/artistas/busqueda/artista/{id_artista}")
+async def delete_busquedas_por_artista(id_artista: int, request: Request):
+    """
+    Elimina el historial de búsquedas asociado a un artista.
+    Útil cuando se elimina un artista del sistema.
+    """
+    try:
+        # Validación manual
+        if id_artista <= 0:
+            raise HTTPException(status_code=400, detail="El ID del artista debe ser positivo.")
+
+        # Llamada al modelo
+        # model = request.app.state.model (Si lo usas desde state)
+        resultado = model.delete_busquedas_artista(id_artista)
+
+        # Nota: No devolvemos 404 si borra 0 filas, porque el objetivo es "limpiar".
+        # Si ya estaba limpio, misión cumplida (200 OK).
+        return resultado
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"❌ Error eliminando búsquedas de artista: {e}")
+        raise HTTPException(status_code=500, detail=f"Error interno: {str(e)}")
+
+
+# ==========================================
+# DELETE BÚSQUEDAS POR USUARIO
+# ==========================================
+@router.delete("/artistas/busqueda/usuario/{id_usuario}")
+async def delete_busquedas_por_usuario(id_usuario: int, request: Request):
+    """
+    Elimina el historial de búsquedas realizado por un usuario.
+    Útil cuando se elimina un usuario del sistema (GDPR/Limpieza).
+    """
+    try:
+        # Validación manual
+        if id_usuario <= 0:
+            raise HTTPException(status_code=400, detail="El ID del usuario debe ser positivo.")
+
+        # Llamada al modelo
+        resultado = model.delete_busquedas_usuario(id_usuario)
+
+        return resultado
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"❌ Error eliminando búsquedas de usuario: {e}")
+        raise HTTPException(status_code=500, detail=f"Error interno: {str(e)}")
+
+@router.get("/artistas/top")
+async def get_top_artistas(request: Request, limit: int = 10):
+    """
+    Devuelve el top de artistas más buscados del mes.
+    Manejo de errores:
+    - 400: 'limit' inválido
+    - 404: No hay datos
+    - 500: Error interno
+    """
+    try:
+        # Validación de 'limit'
+        if limit <= 0:
+            raise HTTPException(
+                status_code=400,
+                detail="'limit' debe ser un entero positivo."
+            )
+
+        # (Opcional) límite máximo razonable para no reventar la API
+        if limit > 100:
+            raise HTTPException(
+                status_code=400,
+                detail="'limit' no puede ser mayor que 100."
+            )
+
+        top = model.get_top_artistas_busquedas(limit=limit)
+
+        if not top or len(top) == 0:
+            raise HTTPException(
+                status_code=404,
+                detail="No hay datos de artistas más buscados para este periodo."
+            )
+
+        return top
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+        print(f"❌ Error interno en get_top_artistas: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Error interno al obtener el top de artistas."
+        )

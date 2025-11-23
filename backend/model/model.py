@@ -10,7 +10,7 @@ class Model:
         self.factory = PostgreSQLDAOFactory()
         # Instancias de los DAOs que se usan en este microservicio
         self.artistasMensualesDAO = self.factory.get_artistas_mensuales_dao()    
-        
+        self.busquedasArtistasDAO = self.factory.get_busquedas_artistas_dao()
         # IMPORTANTE: Asignamos la sesión de DB para poder hacer rollbacks
         # Asumo que tu factory tiene la propiedad 'db' o 'session'. 
         # Si se llama diferente en tu factory, cámbialo aquí.
@@ -147,4 +147,73 @@ class Model:
         except Exception as e:
             print(f"❌ Error DB en delete_artista_estadisticas: {e}")
             self.db.rollback()  # Revertimos si hubo error
+            raise e
+
+    # ================== BUSQUEDAS ARTISTAS ==================
+    def registrar_o_actualizar_busqueda_artista(self, id_artista: int, id_usuario: int | None = None):
+        self.db.rollback() # Limpieza preventiva
+        print(f"✅ Registrando o actualizando búsqueda para el artista {id_artista} y el usuario {id_usuario}")
+        
+        try:
+            self.busquedasArtistasDAO.insertar_o_actualizar_busqueda(id_artista, id_usuario)
+            self.db.commit()
+        except Exception as e:
+            print(f"❌ Error en registrar busqueda: {e}")
+            self.db.rollback()
+            raise e
+
+
+    def get_top_artistas_busquedas(self, limit: int = 10):
+        self.db.rollback() 
+        try:
+            filas = self.busquedasArtistasDAO.get_top_artistas_busquedas(limit)
+            return [
+                {
+                    "idArtista": f.idArtista,
+                    "numBusquedas": int(f.numBusquedas or 0)
+                }
+                for f in filas
+            ]
+        except Exception as e:
+            self.db.rollback()
+            raise e
+        
+    # ================== DELETE BÚSQUEDAS ==================
+
+    def delete_busquedas_artista(self, id_artista: int):
+        self.db.rollback() # Limpieza preventiva
+        try:
+            # Llamamos al DAO
+            filas_borradas = self.busquedasArtistasDAO.eliminar_busquedas_por_artista(id_artista)
+            
+            # Confirmamos cambios
+            self.db.commit()
+            
+            return {
+                "idArtista": id_artista,
+                "filasEliminadas": filas_borradas,
+                "mensaje": f"Se eliminaron {filas_borradas} registros de búsqueda para este artista."
+            }
+        except Exception as e:
+            print(f"❌ Error en delete_busquedas_artista: {e}")
+            self.db.rollback()
+            raise e
+
+    def delete_busquedas_usuario(self, id_usuario: int):
+        self.db.rollback() # Limpieza preventiva
+        try:
+            # Llamamos al DAO
+            filas_borradas = self.busquedasArtistasDAO.eliminar_busquedas_por_usuario(id_usuario)
+            
+            # Confirmamos cambios
+            self.db.commit()
+            
+            return {
+                "idUsuario": id_usuario,
+                "filasEliminadas": filas_borradas,
+                "mensaje": f"Se eliminaron {filas_borradas} registros de búsqueda de este usuario."
+            }
+        except Exception as e:
+            print(f"❌ Error en delete_busquedas_usuario: {e}")
+            self.db.rollback()
             raise e

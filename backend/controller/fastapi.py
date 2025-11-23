@@ -23,6 +23,14 @@ def actualizar_mensualmente():
     except Exception as e:
         print("❌ Error durante la actualización mensual:", str(e))
 
+def resetear_busquedas_mensuales():
+    print("🗑️ Reseteando búsquedas mensuales...")
+    try:
+        model.registrar_o_actualizar_busqueda_artista()  # Llamar al modelo para resetear las búsquedas
+        print("✅ Búsquedas reseteadas")
+    except Exception as e:
+        print("❌ Error al resetear búsquedas:", str(e))
+
 # Configuración de lifespan (cuando el servidor se inicia y apaga)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -32,6 +40,8 @@ async def lifespan(app: FastAPI):
         scheduler.add_job(actualizar_mensualmente, trigger="cron", day=1, hour=0, minute=0)
         print("🗓️ Scheduler mensual añadido")
 
+        scheduler.add_job(resetear_busquedas_mensuales, trigger="cron", day=1, hour=0, minute=1)
+        print("🗓️ Scheduler mensual añadido (reset búsquedas)")
         # Iniciar el scheduler
         scheduler.start()
         print("🗓️ Scheduler iniciado")
